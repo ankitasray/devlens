@@ -8,11 +8,9 @@ from django.contrib.auth import get_user_model
 from django.http import HttpResponseRedirect
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.core import signing
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
@@ -29,6 +27,10 @@ GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token"
 GITHUB_USER_URL = "https://api.github.com/user"
 
+
+# --------------------------------------------------
+# JWT AUTHENTICATION COOKIES
+# --------------------------------------------------
 
 def set_auth_cookies(response, user):
     refresh = RefreshToken.for_user(user)
@@ -59,19 +61,15 @@ def set_auth_cookies(response, user):
 
     return response
 
+
 # --------------------------------------------------
-# GitHub OAuth Login
+# GITHUB OAUTH LOGIN
 # --------------------------------------------------
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def github_login(request):
     state = secrets.token_urlsafe(32)
-
-    signed_state = signing.dumps(
-        {"state": state},
-        salt="devlens-github-oauth"
-    )
 
     redirect_uri = (
         f"{settings.BACKEND_URL}/api/auth/github/callback/"
@@ -92,7 +90,7 @@ def github_login(request):
 
     response.set_cookie(
         "devlens_oauth_state",
-        signed_state,
+        state,
         httponly=True,
         secure=not settings.DEBUG,
         samesite="Lax",
@@ -104,7 +102,7 @@ def github_login(request):
 
 
 # --------------------------------------------------
-# GitHub OAuth Callback
+# GITHUB OAUTH CALLBACK
 # --------------------------------------------------
 
 @api_view(["GET"])
@@ -112,32 +110,16 @@ def github_login(request):
 def github_callback(request):
     code = request.query_params.get("code")
     returned_state = request.query_params.get("state")
-    signed_state = request.COOKIES.get("devlens_oauth_state")
+    saved_state = request.COOKIES.get("devlens_oauth_state")
 
-    frontend_url = settings.FRONTEND_URL
-
-    if not code or not returned_state or not signed_state:
+    if not code or not returned_state or not saved_state:
         return Response(
             {"error": "Invalid OAuth callback."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    try:
-        saved_state = signing.loads(
-            signed_state,
-            salt="devlens-github-oauth",
-            max_age=600,
-        )
-    except signing.BadSignature:
-        return Response(
-            {"error": "OAuth state expired or invalid."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    if not hmac.compare_digest(
-        returned_state,
-        saved_state["state"]
-    ):
+    # Validate browser-bound OAuth state
+    if not hmac.compare_digest(returned_state, saved_state):
         return Response(
             {"error": "OAuth state mismatch."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -147,6 +129,7 @@ def github_callback(request):
         f"{settings.BACKEND_URL}/api/auth/github/callback/"
     )
 
+    # Exchange GitHub authorization code for access token
     try:
         token_response = requests.post(
             GITHUB_TOKEN_URL,
@@ -174,6 +157,7 @@ def github_callback(request):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Fetch GitHub profile
         github_response = requests.get(
             GITHUB_USER_URL,
             headers={
@@ -193,10 +177,11 @@ def github_callback(request):
             status=status.HTTP_502_BAD_GATEWAY,
         )
 
+    # Extract GitHub profile information
     github_id = github_user["id"]
     github_username = github_user["login"]
 
-    # Find an existing GitHub account or create a new DevLens user.
+    # Find existing GitHub account
     account = (
         GitHubAccount.objects
         .filter(github_user_id=github_id)
@@ -222,26 +207,30 @@ def github_callback(request):
             github_user_id=github_id,
         )
 
+    # Update GitHub account information
     account.github_username = github_username
     account.avatar_url = github_user.get("avatar_url", "")
+
     account.encrypted_access_token = encrypt_token(
         github_access_token
     )
 
     account.save()
 
-    response = HttpResponseRedirect(frontend_url)
+    # Redirect to frontend and set authentication cookies
+    response = HttpResponseRedirect(settings.FRONTEND_URL)
 
     response.delete_cookie(
         "devlens_oauth_state",
-        path="/"
+        path="/",
+        samesite="Lax",
     )
 
     return set_auth_cookies(response, user)
 
 
 # --------------------------------------------------
-# CSRF Initialization (Public)
+# CSRF INITIALIZATION
 # --------------------------------------------------
 
 @api_view(["GET"])
@@ -252,12 +241,17 @@ def csrf_cookie(request):
         "csrfToken": get_token(request)
     })
 
+
+# --------------------------------------------------
+# CURRENT AUTHENTICATED USER
+# --------------------------------------------------
+
 @api_view(["GET"])
 def current_user(request):
     account = getattr(
         request.user,
         "github_account",
-        None
+        None,
     )
 
     return Response({
@@ -271,7 +265,7 @@ def current_user(request):
 
 
 # --------------------------------------------------
-# Logout
+# LOGOUT
 # --------------------------------------------------
 
 @api_view(["POST"])
@@ -281,19 +275,19 @@ def logout(request):
 
     response = Response({
         "status": "success",
-        "message": "Logged out successfully."
+        "message": "Logged out successfully.",
     })
 
     response.delete_cookie(
         "devlens_access",
         path="/",
-        samesite="None" if not settings.DEBUG else "Lax"
+        samesite="None" if not settings.DEBUG else "Lax",
     )
 
     response.delete_cookie(
         "devlens_refresh",
         path="/",
-        samesite="None" if not settings.DEBUG else "Lax"
+        samesite="None" if not settings.DEBUG else "Lax",
     )
 
     return response
