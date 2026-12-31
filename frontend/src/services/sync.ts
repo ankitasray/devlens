@@ -57,6 +57,52 @@ async function getCsrfToken(): Promise<string> {
   return data.csrfToken;
 }
 
+async function refreshAccessToken(): Promise<boolean> {
+  try {
+    const csrfToken = await getCsrfToken();
+
+    const response = await fetch(
+      `${API_BASE_URL}/auth/refresh/`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "X-CSRFToken": csrfToken,
+        },
+      }
+    );
+
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function authenticatedFetch(
+  url: string,
+  options: RequestInit = {}
+): Promise<Response> {
+  let response = await fetch(url, {
+    ...options,
+    credentials: "include",
+  });
+
+  if (response.status === 401) {
+    const refreshed = await refreshAccessToken();
+
+    if (!refreshed) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
+
+    response = await fetch(url, {
+      ...options,
+      credentials: "include",
+    });
+  }
+
+  return response;
+}
+
 async function createSyncJob(): Promise<{
   job_id: string;
   status: string;
@@ -64,11 +110,10 @@ async function createSyncJob(): Promise<{
 }> {
   const csrfToken = await getCsrfToken();
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${API_BASE_URL}/repositories/sync/`,
     {
       method: "POST",
-      credentials: "include",
       headers: {
         "Content-Type": "application/json",
         "X-CSRFToken": csrfToken,
@@ -91,11 +136,10 @@ async function createSyncJob(): Promise<{
 async function getSyncJobStatus(
   jobId: string
 ): Promise<SyncJobStatus> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${API_BASE_URL}/repositories/sync-jobs/${jobId}/`,
     {
       method: "GET",
-      credentials: "include",
     }
   );
 
@@ -109,6 +153,7 @@ async function getSyncJobStatus(
 
   return data;
 }
+
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));

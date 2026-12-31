@@ -6,6 +6,7 @@ from accounts.views import (
     current_user,
     logout,
     csrf_cookie,
+    refresh_auth_token,
 )
 
 urlpatterns = [
@@ -14,4 +15,5 @@ urlpatterns = [
     path("me/", current_user, name="current-user"),
     path("logout/", logout, name="logout"),
     path("csrf/", csrf_cookie, name="csrf-cookie"),
+    path("refresh/", refresh_auth_token, name="refresh-auth-token"),
 ]

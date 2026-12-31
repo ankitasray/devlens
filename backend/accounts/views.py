@@ -14,7 +14,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
-
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import GitHubAccount
@@ -291,3 +291,44 @@ def logout(request):
     )
 
     return response
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def refresh_auth_token(request):
+    # Protect this cookie-based endpoint against CSRF.
+    SessionAuthentication().enforce_csrf(request)
+
+    raw_refresh = request.COOKIES.get("devlens_refresh")
+
+    if not raw_refresh:
+        return Response(
+            {"detail": "Refresh token not found. Please log in again."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    try:
+        refresh = RefreshToken(raw_refresh)
+        access = refresh.access_token
+
+        response = Response({
+            "authenticated": True,
+            "message": "Access token refreshed.",
+        })
+
+        response.set_cookie(
+            "devlens_access",
+            str(access),
+            httponly=True,
+            secure=not settings.DEBUG,
+            samesite="None" if not settings.DEBUG else "Lax",
+            max_age=15 * 60,
+            path="/",
+        )
+
+        return response
+
+    except TokenError:
+        return Response(
+            {"detail": "Refresh token expired. Please log in again."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
