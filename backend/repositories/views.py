@@ -14,7 +14,7 @@ from .services.commits import sync_repository_commits
 from .services.pull_requests import sync_repository_pull_requests
 from .services.reviews import sync_all_pull_request_reviews
 from .services.repository_health import sync_repository_health
-
+from .services.background_worker import start_sync_job
 from .models import (
     Repository,
     RepositoryHealth,
@@ -512,20 +512,21 @@ def repository_sync_status_list(request):
     })
 
 
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_sync_job(request):
     """
-    Create a background GitHub synchronization job.
-    The worker will process it separately.
+    Create and automatically start a GitHub synchronization job.
     """
+
     if not hasattr(request.user, "github_account"):
         return Response(
             {"error": "Connect your GitHub account first."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Avoid creating multiple simultaneous jobs for one user.
+    # Avoid creating multiple simultaneous jobs.
     active_job = SyncJob.objects.filter(
         user=request.user,
         status__in=["queued", "running"],
@@ -546,14 +547,31 @@ def create_sync_job(request):
         status="queued",
         current_stage="queued",
         progress=0,
-        message="Waiting for synchronization worker.",
+        message="Synchronization job created.",
     )
+
+    # Start processing in the background.
+    try:
+        start_sync_job(job.id)
+    except Exception as error:
+        logger.exception("Unable to start sync job.")
+
+        job.status = "failed"
+        job.error_message = str(error)
+        job.message = "Unable to start synchronization."
+        job.completed_at = timezone.now()
+        job.save()
+
+        return Response(
+            {"error": "Unable to start synchronization."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     return Response(
         {
             "job_id": str(job.id),
-            "status": job.status,
-            "message": job.message,
+            "status": "queued",
+            "message": "Synchronization started.",
         },
         status=status.HTTP_202_ACCEPTED,
     )
