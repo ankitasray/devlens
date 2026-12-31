@@ -35,13 +35,14 @@ def set_auth_cookies(response, user):
     access = refresh.access_token
 
     secure = not settings.DEBUG
+    samesite = "None" if secure else "Lax"
 
     response.set_cookie(
         "devlens_access",
         str(access),
         httponly=True,
         secure=secure,
-        samesite="Lax",
+        samesite=samesite,
         max_age=15 * 60,
         path="/",
     )
@@ -51,13 +52,12 @@ def set_auth_cookies(response, user):
         str(refresh),
         httponly=True,
         secure=secure,
-        samesite="Lax",
+        samesite=samesite,
         max_age=7 * 24 * 60 * 60,
         path="/",
     )
 
     return response
-
 
 # --------------------------------------------------
 # GitHub OAuth Login
@@ -287,13 +287,13 @@ def logout(request):
     response.delete_cookie(
         "devlens_access",
         path="/",
-        samesite="Lax",
+        samesite="None" if not settings.DEBUG else "Lax"
     )
 
     response.delete_cookie(
         "devlens_refresh",
         path="/",
-        samesite="Lax",
+        samesite="None" if not settings.DEBUG else "Lax"
     )
 
     return response
