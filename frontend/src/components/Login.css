@@ -1,0 +1,101 @@
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f5f3ff;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 42px;
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 15px 50px rgba(40, 25, 90, 0.08);
+  text-align: center;
+}
+
+.login-brand {
+  margin-bottom: 32px;
+}
+
+.login-logo {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: #6d4aff;
+  color: white;
+}
+
+.login-brand h1 {
+  margin: 0;
+  font-size: 30px;
+  color: #21183e;
+}
+
+.login-brand p {
+  color: #77718b;
+  margin-top: 8px;
+}
+
+.login-illustration {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 30px;
+}
+
+.login-feature {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f8f7ff;
+  color: #55438c;
+  text-align: left;
+}
+
+.github-login-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 15px;
+  border: none;
+  border-radius: 12px;
+  background: #21183e;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.github-login-button:hover {
+  background: #49348d;
+}
+
+.login-footer {
+  margin-top: 22px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9690a5;
+}
+.github-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: white;
+  color: #21183e;
+  font-size: 10px;
+  font-weight: 800;
+}
